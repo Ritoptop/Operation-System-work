@@ -18,6 +18,17 @@
 | `cases/*.json` | 唯一案例数据源 | 黄杨荣 |
 | `scripts/checker.*` | 独立复核实现 | 李军英 |
 
+### 1.1 界面行为约定
+
+| 行为 | 约定 | 实现位置 |
+|---|---|---|
+| 状态标签 | 按当前 `safety` 与 `deadlock` 实时计算，显示安全 / 不安全 / 死锁；状态无效时隐藏 | `src/App.tsx` 的 `currentKind` |
+| 全 0 向量 | 请求或释放向量全为 0 时禁用提交并提示 | `src/components/RequestPanel.tsx` 的 `isZeroVector` |
+| 表单重建 | 进程名单或资源类型数变化时重建请求/释放表单 | `src/App.tsx` 中 `RequestPanel` 的 `key` |
+| 数字输入 | 允许清空后重新输入，失焦后回显实际值 | `src/components/StateEditor.tsx` 的 `NumberInput` |
+| 导入失败 | 区分「不是合法 JSON」与「结构不符」，不显示内部报错 | `src/components/StateEditor.tsx` 的导入处理 |
+| 可用量 | 由守恒关系自动派生，不提供手工编辑 | `src/components/StateEditor.tsx` |
+
 ## 2. 四个核心函数
 
 ```ts
