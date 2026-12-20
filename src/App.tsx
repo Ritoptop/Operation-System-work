@@ -51,6 +51,14 @@ export default function App() {
     () => (errors.length === 0 ? detectDeadlock(state) : null),
     [state, errors.length],
   );
+  // 卡片右上角的标签反映当前状态的判定结果，而不是案例的原始分类；状态无效时不显示
+  const currentKind: LabCase["kind"] | null = !safety || !deadlock
+    ? null
+    : deadlock.deadlocked
+      ? "deadlock"
+      : safety.safe
+        ? "safe"
+        : "unsafe";
 
   const appendRecord = (
     kind: OperationKind,
@@ -231,7 +239,7 @@ export default function App() {
               </div>
               <div className="head-badges">
                 {dirty && <span className="pill pill-dirty">状态已修改</span>}
-                <KindBadge kind={current.kind} />
+                {currentKind && <KindBadge kind={currentKind} />}
               </div>
             </div>
             {errors.length > 0 && (
@@ -253,8 +261,10 @@ export default function App() {
             onReset={resetCase}
           />
 
+          {/* 进程名单或资源类型数变化（移除/添加进程、导入 JSON）时重建表单，
+              避免进程下拉框和请求向量继续停留在旧值上 */}
           <RequestPanel
-            key={`${caseId}-${version}`}
+            key={`${caseId}-${version}-${state.resources.length}-${state.processes.join(",")}`}
             state={state}
             onRequest={handleRequestOperation}
             onRelease={handleReleaseOperation}

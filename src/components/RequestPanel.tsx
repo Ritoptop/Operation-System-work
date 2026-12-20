@@ -110,6 +110,11 @@ function ReleaseOutcomeView({ processId, outcome }: { processId: ProcessId; outc
   );
 }
 
+/** 全为 0 的请求或释放不构成一次操作，不允许提交。 */
+function isZeroVector(vector: number[]): boolean {
+  return vector.every((value) => value === 0);
+}
+
 interface RequestPanelProps {
   state: SystemState;
   onRequest: (processId: ProcessId, vector: number[], outcome: RequestOutcome) => void;
@@ -129,6 +134,8 @@ export function RequestPanel({ state, onRequest, onRelease }: RequestPanelProps)
     processId: ProcessId;
     outcome: ReleaseOutcome;
   } | null>(null);
+  const requestEmpty = isZeroVector(request);
+  const releaseEmpty = isZeroVector(release);
 
   const submitRequest = () => {
     const outcome = handleRequest(state, requestProcessId, request);
@@ -177,10 +184,11 @@ export function RequestPanel({ state, onRequest, onRelease }: RequestPanelProps)
               </select>
             </label>
             <VectorInput resources={state.resources} value={request} onChange={setRequest} />
-            <button type="button" className="primary" onClick={submitRequest}>
+            <button type="button" className="primary" onClick={submitRequest} disabled={requestEmpty}>
               提交请求
             </button>
           </div>
+          {requestEmpty && <p className="note">请求向量全为 0，不能提交。</p>}
           {requestResult && (
             <RequestOutcomeView processId={requestResult.processId} outcome={requestResult.outcome} />
           )}
@@ -203,10 +211,11 @@ export function RequestPanel({ state, onRequest, onRelease }: RequestPanelProps)
               </select>
             </label>
             <VectorInput resources={state.resources} value={release} onChange={setRelease} />
-            <button type="button" className="primary" onClick={submitRelease}>
+            <button type="button" className="primary" onClick={submitRelease} disabled={releaseEmpty}>
               释放资源
             </button>
           </div>
+          {releaseEmpty && <p className="note">释放向量全为 0，不能提交。</p>}
           {releaseResult && (
             <ReleaseOutcomeView processId={releaseResult.processId} outcome={releaseResult.outcome} />
           )}

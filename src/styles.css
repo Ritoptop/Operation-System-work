@@ -489,6 +489,13 @@ input[type="number"]:focus {
   background: #255bc7;
 }
 
+.primary:disabled {
+  color: #aab3c2;
+  background: #f6f7fa;
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
 .ghost {
   padding: 7px 12px;
   font-size: 12px;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 import { cloneState } from "../core/state";
 import { validateState } from "../core/validate";
@@ -11,9 +11,39 @@ interface StateEditorProps {
   onReset: () => void;
 }
 
-function readNumber(event: ChangeEvent<HTMLInputElement>): number {
-  const value = event.target.valueAsNumber;
-  return Number.isFinite(value) ? Math.trunc(value) : 0;
+interface NumberInputProps {
+  value: number;
+  min: number;
+  ariaLabel: string;
+  onCommit: (raw: number) => void;
+}
+
+/**
+ * 数字输入框。状态没有采纳输入时（输入框被清空，或被上下限截断），
+ * 继续显示用户输入的原文，失焦后再显示实际值；
+ * 避免“先删后打”在删除的瞬间被下限值填充（如 5 → 删除 → 变成 1 → 再打 6 得到 16）。
+ */
+function NumberInput({ value, min, ariaLabel, onCommit }: NumberInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  // 状态值一旦变化（输入被采纳，或重置/切换案例等外部改动），就不再保留原文
+  useEffect(() => setDraft(null), [value]);
+  const text = draft !== null && Number(draft) !== value ? draft : value;
+
+  return (
+    <input
+      type="number"
+      min={min}
+      step={1}
+      value={text}
+      aria-label={ariaLabel}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const parsed = event.target.valueAsNumber;
+        if (Number.isFinite(parsed)) onCommit(Math.trunc(parsed));
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -125,7 +155,12 @@ export function StateEditor({ state, dirty, onChange, onReset }: StateEditorProp
       setImportError(null);
       onChange(candidate);
     } catch (error) {
-      setImportError(error instanceof Error ? error.message : "JSON 解析失败");
+      // 给用户看原因类型，不直接显示解析器或校验函数抛出的内部报错文字
+      setImportError(
+        error instanceof SyntaxError
+          ? "文件不是合法的 JSON。"
+          : "文件内容不符合状态结构，应与 cases/*.json 的格式一致。",
+      );
     }
   };
 
@@ -193,13 +228,11 @@ export function StateEditor({ state, dirty, onChange, onReset }: StateEditorProp
               <tr key={resource}>
                 <th scope="row">{resource}</th>
                 <td className="num">
-                  <input
-                    type="number"
-                    min={allocated[j]}
-                    step={1}
+                  <NumberInput
                     value={state.total[j]}
-                    aria-label={`${resource} 总量`}
-                    onChange={(event) => updateTotal(j, readNumber(event))}
+                    min={allocated[j]}
+                    ariaLabel={`${resource} 总量`}
+                    onCommit={(raw) => updateTotal(j, raw)}
                   />
                 </td>
                 <td className="mono num">{allocated[j]}</td>
@@ -230,14 +263,12 @@ export function StateEditor({ state, dirty, onChange, onReset }: StateEditorProp
                 <td>
                   <div className="cell-vector">
                     {state.resources.map((resource, j) => (
-                      <input
+                      <NumberInput
                         key={resource}
-                        type="number"
-                        min={0}
-                        step={1}
                         value={state.allocation[i][j]}
-                        aria-label={`${process} 分配 ${resource}`}
-                        onChange={(event) => updateAllocation(i, j, readNumber(event))}
+                        min={0}
+                        ariaLabel={`${process} 分配 ${resource}`}
+                        onCommit={(raw) => updateAllocation(i, j, raw)}
                       />
                     ))}
                   </div>
@@ -245,14 +276,12 @@ export function StateEditor({ state, dirty, onChange, onReset }: StateEditorProp
                 <td>
                   <div className="cell-vector">
                     {state.resources.map((resource, j) => (
-                      <input
+                      <NumberInput
                         key={resource}
-                        type="number"
-                        min={state.allocation[i][j]}
-                        step={1}
                         value={state.max[i][j]}
-                        aria-label={`${process} 最大需求 ${resource}`}
-                        onChange={(event) => updateMax(i, j, readNumber(event))}
+                        min={state.allocation[i][j]}
+                        ariaLabel={`${process} 最大需求 ${resource}`}
+                        onCommit={(raw) => updateMax(i, j, raw)}
                       />
                     ))}
                   </div>
@@ -273,14 +302,12 @@ export function StateEditor({ state, dirty, onChange, onReset }: StateEditorProp
                     {state.requests[i] !== null && (
                       <div className="cell-vector">
                         {state.resources.map((resource, j) => (
-                          <input
+                          <NumberInput
                             key={resource}
-                            type="number"
-                            min={0}
-                            step={1}
                             value={state.requests[i]?.[j] ?? 0}
-                            aria-label={`${process} 等待 ${resource}`}
-                            onChange={(event) => updateRequest(i, j, readNumber(event))}
+                            min={0}
+                            ariaLabel={`${process} 等待 ${resource}`}
+                            onCommit={(raw) => updateRequest(i, j, raw)}
                           />
                         ))}
                       </div>
