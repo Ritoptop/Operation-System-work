@@ -216,6 +216,8 @@ function RequestOutcomeView({ processId, outcome }: { processId: ProcessId; outc
 interface ReleaseResultRecord {
   processId: ProcessId;
   outcome: ReleaseOutcome;
+  /** 该结果对应的状态快照；仅当它仍是当前状态时才展示，避免外部改状态后残留旧数字 */
+  anchor: SystemState;
   beforeSafe: boolean;
   beforeDeadlocked: boolean;
   afterSafe: boolean;
@@ -361,6 +363,7 @@ export function RequestPanel({
   const [requestResult, setRequestResult] = useState<{
     processId: ProcessId;
     outcome: RequestOutcome;
+    anchor: SystemState;
   } | null>(null);
   const [releaseResult, setReleaseResult] = useState<ReleaseResultRecord | null>(null);
 
@@ -380,7 +383,12 @@ export function RequestPanel({
 
   const submitRequest = () => {
     const outcome = handleRequest(state, requestProcessId, request);
-    setRequestResult({ processId: requestProcessId, outcome });
+    // 记录结果所属的状态：授予时是处理后的状态，拒绝时是当前状态
+    setRequestResult({
+      processId: requestProcessId,
+      outcome,
+      anchor: outcome.accepted ? outcome.after : state,
+    });
     onRequest(requestProcessId, request, outcome);
     if (outcome.accepted) {
       setRequest(state.resources.map(() => 0));
@@ -399,6 +407,7 @@ export function RequestPanel({
     setReleaseResult({
       processId: releaseProcessId,
       outcome,
+      anchor: outcome.accepted ? outcome.after : state,
       beforeSafe,
       beforeDeadlocked,
       afterSafe,
@@ -507,7 +516,7 @@ export function RequestPanel({
             {requestEmpty && <span className="hint-inline">填写至少一项 &gt; 0 即可提交</span>}
           </div>
 
-          {requestResult && (
+          {requestResult && requestResult.anchor === state && (
             <RequestOutcomeView processId={requestResult.processId} outcome={requestResult.outcome} />
           )}
         </div>
@@ -559,7 +568,9 @@ export function RequestPanel({
             {releaseEmpty && <span className="hint-inline">填写至少一项 &gt; 0 即可释放</span>}
           </div>
 
-          {releaseResult && <ReleaseOutcomeView record={releaseResult} />}
+          {releaseResult && releaseResult.anchor === state && (
+            <ReleaseOutcomeView record={releaseResult} />
+          )}
         </div>
       )}
 
