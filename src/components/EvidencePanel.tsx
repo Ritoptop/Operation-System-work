@@ -1,21 +1,48 @@
 import { useState } from "react";
-import type { OperationRecord } from "../core/evidence";
+import type { OperationKind, OperationRecord } from "../core/evidence";
 
 interface EvidencePanelProps {
   history: OperationRecord[];
   disabled: boolean;
   onExport: () => void;
   onCopy: () => Promise<boolean>;
+  onRestore: (record: OperationRecord) => void;
 }
+
+const KIND_ZH: Record<OperationKind, string> = {
+  load: "载入情景",
+  edit: "修改状态",
+  request: "发起请求",
+  release: "释放资源",
+  reset: "恢复初始",
+};
+
+const REJECT_ZH: Record<string, string> = {
+  ILLEGAL_INPUT: "输入非法",
+  EXCEEDS_NEED: "超过尚需量",
+  EXCEEDS_AVAILABLE: "超过可用量",
+  UNSAFE_AFTER_TRIAL: "试分配后不安全",
+};
 
 function resultText(record: OperationRecord): string {
   if (record.accepted === undefined) return "—";
-  if (record.accepted) return "接受";
-  return record.code ? `拒绝 · ${record.code}` : "拒绝";
+  if (record.accepted) return "✓ 接受";
+  if (record.code) {
+    const label = REJECT_ZH[record.code];
+    return label ? `✕ 拒绝 · ${label} (${record.code})` : `✕ 拒绝 · ${record.code}`;
+  }
+  return "✕ 拒绝";
 }
 
-export function EvidencePanel({ history, disabled, onExport, onCopy }: EvidencePanelProps) {
+export function EvidencePanel({
+  history,
+  disabled,
+  onExport,
+  onCopy,
+  onRestore,
+}: EvidencePanelProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [newestFirst, setNewestFirst] = useState(true);
 
   const copy = async () => {
     const ok = await onCopy();
@@ -23,21 +50,33 @@ export function EvidencePanel({ history, disabled, onExport, onCopy }: EvidenceP
     window.setTimeout(() => setFeedback(null), 2600);
   };
 
+  const rows = newestFirst ? [...history].reverse() : history;
+  const latestIndex = history.length > 0 ? history[history.length - 1].index : -1;
+
   return (
     <section className="card">
       <div className="card-head">
         <div>
-          <h2>证据导出</h2>
+          <h2>操作记录与证据导出</h2>
           <p className="muted">
-            导出内容包含当前状态、安全性检查轨迹、死锁归约轨迹与全部操作记录，可直接作为报告附件。
+            完整记录当前状态、安全性与死锁轨迹及全部操作快照；支持回退到任一历史快照或导出为报告附件。
           </p>
         </div>
         <div className="toolbar">
-          <button type="button" className="primary" onClick={onExport} disabled={disabled}>
-            导出证据 JSON
-          </button>
-          <button type="button" className="ghost" onClick={copy} disabled={disabled}>
+          {history.length > 1 && (
+            <button
+              type="button"
+              className="ghost btn-sm"
+              onClick={() => setNewestFirst((prev) => !prev)}
+            >
+              {newestFirst ? "最新在前 ↓" : "按时间正序 ↑"}
+            </button>
+          )}
+          <button type="button" className="ghost btn-sm" onClick={copy} disabled={disabled}>
             复制 Markdown 摘要
+          </button>
+          <button type="button" className="primary btn-sm" onClick={onExport} disabled={disabled}>
+            导出证据 JSON
           </button>
         </div>
       </div>
@@ -53,33 +92,62 @@ export function EvidencePanel({ history, disabled, onExport, onCopy }: EvidenceP
               <th>操作</th>
               <th>结果</th>
               <th>说明</th>
+              <th className="num">快照</th>
             </tr>
           </thead>
           <tbody>
-            {history.length === 0 ? (
+            {rows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="muted">
+                <td colSpan={6} className="muted">
                   暂无操作记录
                 </td>
               </tr>
             ) : (
-              history.map((record) => (
-                <tr key={`${record.index}-${record.at}`}>
-                  <td className="mono num">{record.index}</td>
-                  <td className="mono">
-                    {new Date(record.at).toLocaleTimeString("zh-CN", { hour12: false })}
-                  </td>
-                  <td>{record.kind}</td>
-                  <td>{resultText(record)}</td>
-                  <td className="wrap">{record.message ?? record.summary}</td>
-                </tr>
-              ))
+              rows.map((record) => {
+                const isLatest = record.index === latestIndex;
+                return (
+                  <tr key={`${record.index}-${record.at}`}>
+                    <td className="mono num">{record.index}</td>
+                    <td className="mono">
+                      {new Date(record.at).toLocaleTimeString("zh-CN", { hour12: false })}
+                    </td>
+                    <td>
+                      <span className={`kind-tag kind-${record.kind}`}>
+                        {KIND_ZH[record.kind] ?? record.kind}
+                      </span>
+                    </td>
+                    <td
+                      className={
+                        record.accepted === true
+                          ? "result-ok"
+                          : record.accepted === false
+                            ? "result-reject"
+                            : undefined
+                      }
+                    >
+                      {resultText(record)}
+                    </td>
+                    <td className="wrap">{record.message ?? record.summary}</td>
+                    <td className="num">
+                      <button
+                        type="button"
+                        className="ghost btn-xs"
+                        disabled={isLatest}
+                        title={isLatest ? "当前即为此状态" : `恢复到记录 #${record.index} 时的系统状态`}
+                        onClick={() => onRestore(record)}
+                      >
+                        {isLatest ? "当前" : "恢复"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
       <p className="note">
-        证据基于离散模拟模型；导出文件与页面当前状态一致，提交时请存放于 evidence/exports/。
+        导出文件与页面当前状态一致；点击历史行右侧「恢复」可一键回退到对应时刻的系统状态。
       </p>
     </section>
   );
